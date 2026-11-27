@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>德云社 AI 助手</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+  }
+  .chat-container {
+    width: 100%;
+    max-width: 800px;
+    height: 90vh;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .chat-header {
+    padding: 16px 20px;
+    background: linear-gradient(90deg, #6d28d9, #db2777);
+    color: #fff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .chat-header h1 { font-size: 18px; font-weight: 600; }
+  .chat-header button {
+    background: rgba(255,255,255,0.2);
+    border: 1px solid rgba(255,255,255,0.4);
+    color: #fff;
+    padding: 6px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: 0.2s;
+  }
+  .chat-header button:hover { background: rgba(255,255,255,0.35); }
+
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    background: #f8f9fb;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .message {
+    display: flex;
+    gap: 10px;
+    max-width: 80%;
+    animation: fadeIn 0.25s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .message.user { align-self: flex-end; flex-direction: row-reverse; }
+  .message.ai { align-self: flex-start; }
+
+  .avatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    color: #fff;
+  }
+  .message.user .avatar { background: #3b82f6; }
+  .message.ai .avatar { background: linear-gradient(135deg, #6d28d9, #db2777); }
+
+  .bubble {
+    padding: 12px 16px;
+    border-radius: 14px;
+    line-height: 1.6;
+    font-size: 15px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .message.user .bubble {
+    background: #3b82f6;
+    color: #fff;
+    border-top-right-radius: 4px;
+  }
+  .message.ai .bubble {
+    background: #fff;
+    color: #222;
+    border: 1px solid #e5e7eb;
+    border-top-left-radius: 4px;
+  }
+
+  .chat-input-area {
+    display: flex;
+    gap: 10px;
+    padding: 16px;
+    border-top: 1px solid #eee;
+    background: #fff;
+  }
+  .chat-input-area textarea {
+    flex: 1;
+    resize: none;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+    height: 52px;
+    max-height: 140px;
+    transition: border-color 0.2s;
+  }
+  .chat-input-area textarea:focus { border-color: #6d28d9; }
+  .chat-input-area button {
+    background: linear-gradient(135deg, #6d28d9, #db2777);
+    border: none;
+    color: #fff;
+    padding: 0 24px;
+    border-radius: 12px;
+    font-size: 15px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: 0.2s;
+  }
+  .chat-input-area button:hover:not(:disabled) { opacity: 0.9; }
+  .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .typing { display: inline-flex; gap: 4px; align-items: center; }
+  .typing span {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #a1a1aa;
+    animation: bounce 1.2s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+    30% { transform: translateY(-6px); opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="chat-container">
+  <div class="chat-header">
+    <h1>🎭 德云社 AI 助手</h1>
+    <button id="resetBtn">清空对话</button>
+  </div>
+
+  <div class="chat-messages" id="messages"></div>
+
+  <div class="chat-input-area">
+    <textarea id="inputBox" placeholder="说点什么...（Enter 发送，Shift+Enter 换行）"></textarea>
+    <button id="sendBtn">发送</button>
+  </div>
+</div>
+
+<script>
+  const messagesEl = document.getElementById('messages');
+  const inputBox = document.getElementById('inputBox');
+  const sendBtn = document.getElementById('sendBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  // 会话 ID 存本地，刷新页面也不丢
+  let sessionId = localStorage.getItem('session_id') || '';
+  if (!sessionId) {
+    sessionId = 's_' + Math.random().toString(36).slice(2) + Date.now();
+    localStorage.setItem('session_id', sessionId);
+  }
+
+  function addMessage(role, text) {
+    const wrap = document.createElement('div');
+    wrap.className = 'message ' + role;
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = role === 'user' ? '🧑' : '🎭';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+
+    wrap.appendChild(avatar);
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return bubble;
+  }
+
+  function addTyping() {
+    const wrap = document.createElement('div');
+    wrap.className = 'message ai';
+    wrap.id = 'typing-indicator';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = '🎭';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+
+    wrap.appendChild(avatar);
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function removeTyping() {
+    const el = document.getElementById('typing-indicator');
+    if (el) el.remove();
+  }
+
+  async function sendMessage() {
+    const text = inputBox.value.trim();
+    if (!text) return;
+
+    addMessage('user', text);
+    inputBox.value = '';
+    inputBox.style.height = '52px';
+    sendBtn.disabled = true;
+    addTyping();
+
+    try {
+      const resp = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, message: text })
+      });
+      const data = await resp.json();
+      removeTyping();
+      addMessage('ai', data.reply);
+    } catch (e) {
+      removeTyping();
+      addMessage('ai', '[网络错误] ' + e.message);
+    } finally {
+      sendBtn.disabled = false;
+      inputBox.focus();
+    }
+  }
+
+  sendBtn.addEventListener('click', sendMessage);
+
+  inputBox.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // 输入框自动增高
+  inputBox.addEventListener('input', () => {
+    inputBox.style.height = '52px';
+    inputBox.style.height = Math.min(inputBox.scrollHeight, 140) + 'px';
+  });
+
+  resetBtn.addEventListener('click', async () => {
+    if (!confirm('确定要清空对话吗？')) return;
+    await fetch('/reset/' + sessionId, { method: 'POST' });
+    messagesEl.innerHTML = '';
+    addMessage('ai', '得嘞～对话已清空，咱重新来过！');
+  });
+
+  // 初始化欢迎语
+  addMessage('ai', '您好嘞～我是您的德云社小助手，有啥话您尽管说，我保证逗您一乐！😄');
+</script>
+</body>
+</html>
