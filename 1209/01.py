@@ -88,7 +88,7 @@ def retry_model(request: ModelRequest,handler: Callable[[ModelRequest], ModelRes
     raise last_error
 
 
-BLOCKED_TOOLS = {"user1":{"delete_file"}}  # 禁止调用的工具:
+BLOCKED_TOOLS = {"user1":{"delete_file", "ask_weather"}}  # 禁止调用的工具:
 
 
 @wrap_tool_call
@@ -131,12 +131,13 @@ main_agent = create_agent(
 
 
 def main():
+    config = {"configurable": {"thread_id": "session_1"}}
     while True:
         user_input = input("请输入问题：")
         res = main_agent.invoke(
             {"messages":[{ "role":"user" , "content":user_input }]},
             context={"user_id": "user1"},
-            config={"configurable": {"thread_id": "session_1"}},
+            config=config,
             )
         
         print(res)
@@ -145,5 +146,5 @@ def main():
 
 
 if __name__ == "__main__":
-    # main()
-    main_agent.get_graph().draw_mermaid_png(output_file_path="./graph.png")   
+    main()
+    # main_agent.get_graph().draw_mermaid_png(output_file_path="./graph.png")   
